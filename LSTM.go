@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Implements a Byte Pair Encoding (BPE) tokenizer used for preparing text data for the LSTM.
 // During training it learns frequent byte-pair merges to create a subword vocabulary.
@@ -17,7 +20,7 @@ type Tokenizer struct {
 // This function is the brain of the BPE. It trains the model from the raw text on the corpus
 
 /*
-	targetVocabSize - number of tokens the tokenizer is allowed to learn. Informs when to stop the merging
+targetVocabSize - number of tokens the tokenizer is allowed to learn. Informs when to stop the merging
 */
 func NewBPETokenizer(text string, targetVocabSize int) (*Tokenizer, []int) {
 	fmt.Println("Training BPE Tokenizer...")
@@ -79,8 +82,46 @@ func NewBPETokenizer(text string, targetVocabSize int) (*Tokenizer, []int) {
 	}
 
 	return &Tokenizer{
-		Vocab: vocab,
-		Merges: merges,
+		Vocab:     vocab,
+		Merges:    merges,
 		VocabSize: nextID,
 	}, tokens
+}
+
+func (t *Tokenizer) Encode(text string) []int {
+	tokens := make([]int, len(text))
+	for i, b := range []byte(text) {
+		tokens[i] = int(b)
+	}
+
+	for {
+		bestPair := Pair{-1, -1}
+		bestIndex := -1
+
+		for i := 0; i < len(tokens)-1; i++ {
+			pair := Pair{tokens[i], tokens[i+1]}
+			if _, exists := t.Merges[pair]; exists {
+				bestPair = pair
+				bestIndex = i
+				break
+			}
+		}
+
+		if bestIndex == -1 {
+			break
+		}
+
+		newTokens := append(tokens[:bestIndex], t.Merges[bestPair])
+		newTokens = append(newTokens, tokens[bestIndex+2:]...)
+		tokens = newTokens
+	}
+	return tokens
+}
+
+func (t *Tokenizer) Decode(tokens []int) string {
+	var sb strings.Builder
+	for _, id := range tokens {
+		sb.WriteString(t.Vocab[id])
+	}
+	return sb.String()
 }
